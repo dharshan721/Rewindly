@@ -77,46 +77,86 @@ def add_vertical_gradient(image, top_alpha=15, bottom_alpha=205):
             px[x, y] = (5, 8, 15, a)
     return Image.alpha_composite(image.convert("RGBA"), layer)
 
+def draw_burst(draw, cx, cy, radius, color, width=5):
+    import math
+    for angle in range(0, 360, 24):
+        a = math.radians(angle)
+        x1 = cx + math.cos(a) * radius * 0.30
+        y1 = cy + math.sin(a) * radius * 0.30
+        x2 = cx + math.cos(a) * radius
+        y2 = cy + math.sin(a) * radius
+        draw.line((x1, y1, x2, y2), fill=color, width=width)
+        r = max(3, width)
+        draw.ellipse((x2-r, y2-r, x2+r, y2+r), fill=color)
+
+def add_emoji(draw, xy, glyph, size=76):
+    emoji_path = "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf"
+    try:
+        font = ImageFont.truetype(emoji_path, size)
+        draw.text(xy, glyph, font=font, embedded_color=True)
+    except Exception:
+        draw.text(xy, "✦", font=safe_font(size, True), fill=(255, 220, 145))
+
 def make_opening(path, year, name, photo_path=None):
-    size = (720, 1280)
+    W, H = 720, 1280
     if photo_path:
         with Image.open(photo_path) as im:
-            bg = fit_cover(im, size).filter(ImageFilter.GaussianBlur(1.2)).convert("RGBA")
+            bg = fit_cover(im, (W,H)).filter(ImageFilter.GaussianBlur(2)).convert("RGBA")
     else:
-        bg = Image.new("RGBA", size, (13, 18, 31, 255))
-    bg = add_vertical_gradient(bg, 35, 225)
+        bg = Image.new("RGBA", (W,H), (10,15,28,255))
+    shade = Image.new("RGBA", (W,H), (4,8,18,150))
+    bg = Image.alpha_composite(bg, shade)
     draw = ImageDraw.Draw(bg)
-    # Fine frame and editorial layout
-    draw.rounded_rectangle((28, 28, 692, 1252), radius=24, outline=(220,190,130,180), width=2)
-    draw.text((58, 88), "REWINDLY ORIGINAL", font=safe_font(17, True), fill=(230,202,150,255))
-    draw.line((58, 130, 662, 130), fill=(220,190,130,170), width=2)
-    text_center(draw, str(year), 400, safe_font(112, True), (250,244,232,255), 720)
-    text_center(draw, "THE YEAR I LIVED", 545, safe_font(34, True), (232,202,145,255), 720)
-    text_center(draw, "A collection of moments that became memories.", 620, safe_font(18), (247,242,232,255), 720)
+    # strong frame, corner lights and a readable editorial title
+    draw.rounded_rectangle((22,22,698,1258), radius=28, outline=(238,201,128,235), width=3)
+    draw_burst(draw, 100, 260, 62, (255,211,130,230), 3)
+    draw_burst(draw, 620, 260, 62, (255,211,130,230), 3)
+    add_emoji(draw, (295, 300), "✨", 90)
+    text_center(draw, "YOUR YEAR IN", 465, safe_font(30, True), (255,244,220,255), W)
+    text_center(draw, str(year), 520, safe_font(142, True), (255,218,145,255), W)
+    text_center(draw, "MY YEAR. MY STORY.", 700, safe_font(37, True), (255,255,255,255), W)
+    text_center(draw, "A thousand little moments.", 770, safe_font(24), (255,239,210,255), W)
     if name.strip():
-        text_center(draw, f"MADE FOR {name.strip().upper()[:24]}", 700, safe_font(17, True), (230,202,150,255), 720)
-    text_center(draw, "PLAY · REMEMBER · REWIND", 1150, safe_font(16, True), (230,202,150,255), 720)
-    bg.convert("RGB").save(path, quality=93)
+        text_center(draw, f"MADE FOR {name.strip().upper()[:22]}", 850, safe_font(21, True), (255,218,145,255), W)
+    text_center(draw, "▶  PRESS PLAY ON THE MEMORIES", 1120, safe_font(18, True), (255,232,190,255), W)
+    bg.convert("RGB").save(path, quality=95)
 
 def make_ending(path, year, next_year=2027):
-    canvas = Image.new("RGB", (720, 1280), (10, 14, 24))
+    W, H = 720, 1280
+    canvas = Image.new("RGB", (W,H), (7,12,25))
     draw = ImageDraw.Draw(canvas)
-    # Warm halo and minimal gold frame
-    for radius, alpha in [(260, 12), (190, 15), (120, 18)]:
-        draw.ellipse((360-radius, 340-radius, 360+radius, 340+radius), fill=(int(115*alpha/18), int(88*alpha/18), int(42*alpha/18)))
-    draw.rounded_rectangle((28, 28, 692, 1252), radius=24, outline=(215,180,112), width=2)
-    text_center(draw, "THE NEXT CHAPTER", 250, safe_font(19, True), (218,187,126), 720)
-    text_center(draw, "GOODBYE", 335, safe_font(34, True), (242,237,226), 720)
-    text_center(draw, str(year), 390, safe_font(82, True), (242,237,226), 720)
-    draw.line((145, 510, 575, 510), fill=(215,180,112), width=2)
-    text_center(draw, "HELLO", 585, safe_font(32, True), (218,187,126), 720)
-    text_center(draw, str(next_year), 635, safe_font(92, True), (247,220,165), 720)
-    text_center(draw, "May the days ahead bring", 790, safe_font(21), (236,231,220), 720)
-    text_center(draw, "peace, purpose and beautiful surprises.", 825, safe_font(21), (236,231,220), 720)
-    draw.line((190, 925, 530, 925), fill=(215,180,112), width=2)
-    text_center(draw, "ALL IS WELL", 985, safe_font(48, True), (247,220,165), 720)
-    text_center(draw, "A new year. A fresh beginning.", 1060, safe_font(18), (195,199,207), 720)
-    canvas.save(path, quality=94)
+    # celebration glow, fireworks and confetti create an actual New Year scene
+    for cx,cy,rad,col in [
+        (115,250,90,(255,190,75)), (600,300,105,(120,175,255)),
+        (115,850,70,(245,105,155)), (610,900,85,(120,220,180))
+    ]:
+        draw_burst(draw,cx,cy,rad,col,4)
+    import random
+    rng = random.Random(27)
+    confetti = [(255,205,110),(255,255,255),(130,190,255),(255,125,160),(130,230,190)]
+    for _ in range(130):
+        x, y = rng.randint(35,685), rng.randint(80,1190)
+        c = rng.choice(confetti)
+        draw.rounded_rectangle((x,y,x+5,y+15), radius=2, fill=c)
+    # dark central panel keeps every word legible over the celebration
+    panel = Image.new("RGBA",(W,H),(0,0,0,0))
+    pd = ImageDraw.Draw(panel)
+    pd.rounded_rectangle((55,160,665,1120), radius=42, fill=(5,10,22,225), outline=(231,195,120,255), width=3)
+    canvas = Image.alpha_composite(canvas.convert("RGBA"),panel)
+    draw = ImageDraw.Draw(canvas)
+    add_emoji(draw,(300,195),"🎆",88)
+    text_center(draw, "GOODBYE", 330, safe_font(36,True), (245,241,232,255), W)
+    text_center(draw, str(year), 385, safe_font(105,True), (255,215,140,255), W)
+    draw.line((150,520,570,520), fill=(224,185,110,255), width=3)
+    add_emoji(draw,(300,555),"🥂",80)
+    text_center(draw, "HELLO", 665, safe_font(40,True), (245,241,232,255), W)
+    text_center(draw, str(next_year), 715, safe_font(128,True), (255,215,140,255), W)
+    text_center(draw, "✨ NEW BEGINNINGS · NEW MEMORIES ✨", 865, safe_font(19,True), (255,242,211,255), W)
+    text_center(draw, "May your days be filled with", 920, safe_font(22), (245,241,232,255), W)
+    text_center(draw, "peace, love, laughter and endless hope.", 960, safe_font(20), (245,241,232,255), W)
+    draw.line((165,1030,555,1030), fill=(224,185,110,255), width=2)
+    text_center(draw, "ALL IS WELL", 1050, safe_font(51,True), (255,220,150,255), W)
+    canvas.convert("RGB").save(path, quality=96)
 
 def make_memory_poster(image_paths, path, year, name=""):
     W, H = 1080, 1350
@@ -203,10 +243,10 @@ with st.sidebar:
     st.caption("Rewindly keeps the photos clean and uses words only on the opening and ending screens.")
     seconds_per_photo = st.slider("Seconds per photo", 2, 5, 3)
     max_seconds = st.slider("Maximum video length", 15, 60, 30)
-    intro_seconds = st.slider("Opening screen", 3, 6, 4)
-    ending_seconds = st.slider("Ending screen", 4, 8, 6)
+    intro_seconds = st.slider("Opening screen", 4, 8, 6)
+    ending_seconds = st.slider("Ending screen", 6, 10, 8)
 
-st.markdown("### Add the moments you want to remember")
+st.markdown("### ✨ Add the moments you want to remember")
 uploads = st.file_uploader(
     "Upload photos and short videos",
     type=["jpg", "jpeg", "png", "webp", "mp4", "mov", "m4v", "avi"],
@@ -248,24 +288,24 @@ if uploads and st.button("✨ Create my cinematic recap", type="primary", use_co
                     make_ending(ending, year, 2027 if year == 2026 else year + 1)
                     make_memory_poster(poster_images, poster, year, person_name)
                     make_video(media, video, seconds_per_photo, max_seconds, opening, ending, intro_seconds, ending_seconds)
-                    st.success("Your cinematic recap is ready.")
+                    st.success("Your cinematic recap is ready. The opening and New Year finale are included in the MP4.")
                     left, right = st.columns(2)
                     with left:
-                        st.markdown("#### Opening poster")
-                        st.image(opening, use_container_width=True)
+                        st.markdown("### 🎬 Opening poster — shown first")
+                        st.image(opening, use_container_width=True, output_format="PNG")
                         with open(opening, "rb") as f:
                             st.download_button("Download opening poster", f.read(), f"rewindly_{year}_opening.jpg", "image/jpeg", use_container_width=True)
-                        st.markdown("#### Memory poster")
+                        st.markdown("### 📸 Your memory poster")
                         st.image(poster, use_container_width=True)
                         with open(poster, "rb") as f:
                             st.download_button("Download memory poster", f.read(), f"rewindly_{year}_memories.jpg", "image/jpeg", use_container_width=True)
                     with right:
-                        st.markdown("#### Preview your video")
+                        st.markdown("### 🎞️ Your cinematic recap")
                         st.video(video)
                         with open(video, "rb") as f:
                             st.download_button("Download cinematic recap (MP4)", f.read(), f"rewindly_{year}_cinematic_recap.mp4", "video/mp4", use_container_width=True)
-                        st.markdown("#### New Year ending poster")
-                        st.image(ending, use_container_width=True)
+                        st.markdown("### 🎆 New Year finale — shown last")
+                        st.image(ending, use_container_width=True, output_format="PNG")
                         with open(ending, "rb") as f:
                             st.download_button("Download 2027 ending poster", f.read(), "rewindly_2027_ending.jpg", "image/jpeg", use_container_width=True)
                 except Exception as exc:
@@ -276,5 +316,6 @@ elif not uploads:
 
 st.markdown("---")
 st.markdown("<div style='text-align:center;color:#a8afbd;padding:12px;'>REWINDLY · EVERY MOMENT. ONE BEAUTIFUL STORY.</div>", unsafe_allow_html=True)
+
 
 
