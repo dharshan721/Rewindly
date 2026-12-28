@@ -1,93 +1,20 @@
-import io, os, random, tempfile
+import os, tempfile
+from pathlib import Path
 
 import streamlit as st
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageOps
 from moviepy import ImageClip, VideoFileClip, AudioFileClip, concatenate_videoclips, concatenate_audioclips
 
 st.set_page_config(page_title="Rewindly | Your Year, Your Story", page_icon="✨", layout="wide")
 
 W, H = 1080, 1920
-BG, GOLD, WHITE = (10, 13, 34), (255, 205, 105), (255, 255, 255)
+FOLDER = Path(__file__).parent
 IMAGE_TYPES = ["jpg", "jpeg", "png", "webp"]
-
-
-def font(size):
-    try:
-        return ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
-    except OSError:
-        try:
-            return ImageFont.truetype("C:/Windows/Fonts/arialbd.ttf", size)
-        except OSError:
-            return ImageFont.load_default(size=size)
-
-
-def centered(d, y, text, size, fill=WHITE, max_width=920):
-    """Draw centred text, shrinking it until it fits."""
-    while size > 24 and d.textlength(text, font=font(size)) > max_width:
-        size -= 2
-    d.text((W / 2, y), text, font=font(size), fill=fill, anchor="ma")
 
 
 def load_photo(file):
     file.seek(0)
     return ImageOps.exif_transpose(Image.open(file)).convert("RGB")  # fixes rotated phone photos
-
-
-def make_poster(top, big, message, footer, photo=None, seed=7):
-    """Fixed template: only the text and the centre photo change."""
-    im = Image.new("RGB", (W, H), BG)
-    d = ImageDraw.Draw(im)
-    rnd = random.Random(seed)
-    for _ in range(170):
-        x, y, r = rnd.randint(20, W - 20), rnd.randint(20, H - 20), rnd.randint(2, 7)
-        d.ellipse((x - r, y - r, x + r, y + r),
-                  fill=rnd.choice([GOLD, (255, 120, 160), (110, 205, 255), (210, 170, 255)]))
-    d.rounded_rectangle((35, 35, W - 35, H - 35), radius=50, outline=GOLD, width=6)
-    centered(d, 120, top.upper(), 60, GOLD)
-    centered(d, 215, big.upper(), 150)
-
-    box = (110, 440, 970, 1420)
-    size = (box[2] - box[0], box[3] - box[1])
-    if photo is not None:
-        mask = Image.new("L", size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, size[0], size[1]), radius=50, fill=255)
-        im.paste(ImageOps.fit(photo, size, method=Image.Resampling.LANCZOS), box[:2], mask)
-    else:
-        d.rounded_rectangle(box, radius=50, fill=(23, 27, 62))
-        centered(d, 900, "YOUR PHOTO HERE", 48, (170, 180, 220))
-    d.rounded_rectangle(box, radius=50, outline=GOLD, width=9)
-
-    centered(d, 1510, message.upper(), 58)
-    centered(d, 1640, footer.upper(), 42, (190, 220, 255))
-    centered(d, 1800, "REWINDLY", 30, GOLD)
-    return im
-
-
-def poster_section(label, key, defaults, seed):
-    """Controls and preview for one poster. Returns the finished 1080x1920 image."""
-    controls, preview = st.columns([2, 1])
-    with controls:
-        ready = st.file_uploader(f"Option A: upload a finished {label} poster", IMAGE_TYPES, key=f"{key}_ready")
-        st.caption("Option B: design it below (ignored if you upload a finished poster).")
-        photo = st.file_uploader("Centre photo", IMAGE_TYPES, key=f"{key}_photo")
-        names = ["Top line", "Big title", "Message", "Bottom line"]
-        texts = [st.text_input(n, v, key=f"{key}_{i}", max_chars=45)
-                 for i, (n, v) in enumerate(zip(names, defaults))]
-    try:
-        if ready:
-            poster = ImageOps.pad(load_photo(ready), (W, H), color=BG)  # no cropping
-        else:
-            poster = make_poster(*texts, photo=load_photo(photo) if photo else None, seed=seed)
-    except Exception as e:
-        st.error(f"Could not read that image: {e}")
-        poster = make_poster(*texts, seed=seed)
-    with preview:
-        st.image(poster, caption=f"{label.title()} poster", use_container_width=True)
-        buf = io.BytesIO()
-        poster.save(buf, "PNG")
-        st.download_button(f"⬇️ Download {label} poster", buf.getvalue(),
-                           file_name=f"Rewindly_{label}.png", mime="image/png", key=f"{key}_dl")
-    return poster
 
 
 def save_upload(file, folder, name):
@@ -155,20 +82,17 @@ st.subheader("Every moment. One beautiful story.")
 
 with st.sidebar:
     st.header("🎨 Your recap")
-    year = int(st.number_input("Recap year", 2000, 2100, 2026))
     photo_seconds = st.slider("Seconds per photo", 1, 5, 2)
     video_seconds = st.slider("Maximum seconds per video", 3, 12, 6)
 
-st.markdown("### 1. Front poster (plays first)")
-front = poster_section("front", "front",
-                       ["Your year in", str(year), "My year. My story.", "A thousand little moments"], 12)
+front_file, back_file = FOLDER / "front.png", FOLDER / "back.png"
+if not (front_file.exists() and back_file.exists()):
+    st.error("Upload front.png and back.png to GitHub next to app.py.")
+    st.stop()
+front = Image.open(front_file).convert("RGB").resize((W, H))
+back = Image.open(back_file).convert("RGB").resize((W, H))
 
-st.markdown("### 2. Back poster (plays last)")
-back = poster_section("back", "back",
-                      [f"Goodbye {year}", f"Hello {year + 1}", "New dreams. New memories.",
-                       "Wishing you a beautiful New Year"], 31)
-
-st.markdown("### 3. Your memories")
+st.markdown("### Your memories")
 media = st.file_uploader("📸 Photos and short videos (up to 50 photos and 5 videos)",
                          IMAGE_TYPES + ["mp4", "mov", "m4v"], accept_multiple_files=True)
 music = st.file_uploader("🎵 Background music (optional)", ["mp3", "wav", "m4a", "aac"])
@@ -193,7 +117,7 @@ if "video" in st.session_state:
     st.success("Your recap is ready! Create it again after changing anything.")
     st.video(st.session_state.video)
     st.download_button("⬇️ Download recap (MP4)", st.session_state.video,
-                       file_name=f"Rewindly_{year}_Recap.mp4", mime="video/mp4",
+                       file_name=f"Rewindly_2026_Recap.mp4", mime="video/mp4",
                        use_container_width=True)
 
 st.caption("Use only music you have permission to use.")
